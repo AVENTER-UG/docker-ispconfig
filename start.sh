@@ -1,5 +1,32 @@
 #!/bin/bash
 
+# SECURITY: refuse to start with the default credentials baked into the image.
+# Operators must provide real secrets (docker -e, compose secrets, ...).
+# Leaving the image defaults in place would expose the database and the
+# ISPConfig admin login to anyone who can read the container environment.
+_secrets_missing=0
+for _var in isp_mysql_root_password isp_mysql_ispconfig_password isp_admin_password; do
+  _val="${!_var}"
+  if [ -z "$_val" ] || [ "$_val" = "default" ]; then
+    echo "SECURITY: environment variable $_var is empty or 'default'." >&2
+    _secrets_missing=1
+  fi
+done
+if [ "$isp_enable_multiserver" = "y" ]; then
+  if [ -z "$isp_mysql_master_root_password" ] || [ "$isp_mysql_master_root_password" = "default" ]; then
+    echo "SECURITY: environment variable isp_mysql_master_root_password is empty or 'default'." >&2
+    _secrets_missing=1
+  fi
+fi
+if [ "$_secrets_missing" = "1" ]; then
+  echo "SECURITY: refusing to start with default/empty credentials; set real values for the isp_*_password variables." >&2
+  exit 1
+fi
+
+# SECURITY: keep the MySQL root password out of argv and shell traces;
+# .my.cnf files below are re-rendered root-only at startup.
+export MYSQL_PWD="$isp_mysql_root_password"
+
 echo $(grep $(hostname) /etc/hosts | cut -f1) localhost >> /etc/hosts
 
 # Remove regex escapes before hostname is rendered into ISPConfig and Postfix config.
@@ -7,6 +34,7 @@ isp_hostname=${isp_hostname//\\/}
 export isp_hostname
 
 envsubst < /root/autoinstall.ini > /tmp/ispconfig3_install/install/autoinstall.ini
+chmod 600 /tmp/ispconfig3_install/install/autoinstall.ini
 
 printf '%s\n' "$isp_hostname" > /etc/mailname
 
@@ -57,14 +85,50 @@ sed -i "s/, check_policy_service unix:private\/quota-status$//g" /etc/postfix/ma
 #echo "FLUSH PRIVILEGES;" | mysql -u root -h$isp_mysql_hostname -p$isp_mysql_root_password
 
 # Bugfix ISPconfig mysql error
-echo "ALTER TABLE dbispconfig.sys_user MODIFY passwort VARCHAR(140);"  | mysql -u root -h$isp_mysql_hostname -P$isp_mysql_port -p$isp_mysql_root_password
-echo "FLUSH PRIVILEGES;" | mysql -u root -h$isp_mysql_hostname -P$isp_mysql_port -p$isp_mysql_root_password
+# SECURITY: pass the DB password via MYSQL_PWD (exported at the top of this
+# script), never as a command-line argument (argv is world-readable through
+# /proc/<pid>/cmdline).
+echo "ALTER TABLE dbispconfig.sys_user MODIFY passwort VARCHAR(140);"  | mysql -u root -h$isp_mysql_hostname -P$isp_mysql_port
+echo "FLUSH PRIVILEGES;" | mysql -u root -h$isp_mysql_hostname -P$isp_mysql_port
+
+# SECURITY: root MySQL client credentials for cron jobs (sql_backup.sh).
+# Written root-only; the mysql client picks it up automatically.
+cat > /root/.my.cnf <<EOF
+[client]
+user = root
+password = "$isp_mysql_root_password"
+host = $isp_mysql_hostname
+port = $isp_mysql_port
+EOF
+chmod 600 /root/.my.cnf
 
 # Bugfix ISPconfig missing markerline
 envsubst < /root/authmysqlrc.ini > /etc/courier/authmysqlrc
+chmod 600 /etc/courier/authmysqlrc
+
+# SECURITY: re-render the MySQL client configs from the real password so no
+# credential lives in the image; the mysql client reads them automatically.
+sed -i "s|^password = .*|password = \"$isp_mysql_root_password\"|" /etc/mysql/ubuntu.cnf /etc/mysql/debian.cnf
+chmod 600 /etc/mysql/ubuntu.cnf /etc/mysql/debian.cnf
 
 # configure phpmyadmin
+# SECURITY: random cookie-auth secret per boot unless the operator provides one
+if [ -z "$isp_phpmyadmin_blowfish_secret" ]; then
+  export isp_phpmyadmin_blowfish_secret="$(openssl rand -hex 16)"
+fi
 envsubst < /root/phpmyadmin.ini > /etc/phpmyadmin/config.inc.php
+chmod 600 /etc/phpmyadmin/config.inc.php
+
+# SECURITY: random Roundcube session key (24 chars) per boot unless provided.
+if [ -z "$isp_roundcube_des_key" ]; then
+  isp_roundcube_des_key="$(tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)"
+  export isp_roundcube_des_key
+fi
+if [ -f /etc/roundcube/config.inc.php ] && grep -q '\$isp_roundcube_des_key' /etc/roundcube/config.inc.php; then
+  envsubst < /etc/roundcube/config.inc.php > /tmp/roundcube-config.inc.php
+  install -m 640 -o www-data -g www-data /tmp/roundcube-config.inc.php /etc/roundcube/config.inc.php
+  rm -f /tmp/roundcube-config.inc.php
+fi
 
 # Courier's shared index is a regular file, not a directory.
 mkdir -p /etc/courier/shared
@@ -119,6 +183,7 @@ unset isp_mysql_ispconfig_password
 unset isp_mysql_master_root_password
 unset isp_admin_password
 unset isp_mysql_database
+unset MYSQL_PWD
 
 # fix rncd erro
 chown root:bind /etc/bind/rndc.key

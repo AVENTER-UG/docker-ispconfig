@@ -69,7 +69,9 @@ $config['product_name'] = 'Roundcube Webmail';
 // in the session record (and the client cookie if remember password is enabled).
 // please provide a string of exactly 24 chars.
 // YOUR KEY MUST BE DIFFERENT THAN THE SAMPLE VALUE FOR SECURITY REASONS
-$config['des_key'] = '9Pisv22vwSXoEICSsaB8xn6E';
+// SECURITY: placeholder. start.sh replaces this with a random 24-char key at
+// first boot (rendered via envsubst), so no session key is stored in the repo.
+$config['des_key'] = '$isp_roundcube_des_key';
 
 // List of active plugins (in plugins/ directory)
 // Debian: install roundcube-plugins first to have any

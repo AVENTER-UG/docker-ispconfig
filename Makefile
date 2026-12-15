@@ -1,7 +1,7 @@
 #Dockerfile vars
 
 #vars
-TAG=v3.2.12-2-noble
+TAG=v3.2.12-3-noble
 IMAGENAME=docker-ispconfig
 IMAGEFULLNAME=avhost/${IMAGENAME}
 BRANCH=${TAG}

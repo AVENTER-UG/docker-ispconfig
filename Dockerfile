@@ -6,7 +6,10 @@ LABEL org.opencontainers.image.description="This docker image include a whole IS
 LABEL org.opencontainers.image.vendor="AVENTER UG (haftungsbeschränkt)"
 LABEL org.opencontainers.image.source="https://github.com/AVENTER-UG/docker-ispconfig"
 
-ARG TAG_SYN=master
+# SECURITY: Clone ISPConfig pinned to a release tag instead of floating master.
+# Override at build time to pin a different ref: --build-arg TAG_SYN=3.2.12p1
+ARG TAG_SYN=3.2.12p1
+ARG ISPCONFIG3_REPO=https://github.com/AVENTER-UG/ispconfig3.git
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y install quota quotatool software-properties-common quota mysql-client wget curl vim rsyslog rsyslog-relp logrotate supervisor screenfetch apt-utils gettext-base git
@@ -28,10 +31,13 @@ RUN touch /usr/share/man/man5/maildir.courier.5.gz  \
 
 
 # Install PhpMyAdmin
-RUN echo 'phpmyadmin phpmyadmin/dbconfig-install boolean true' | debconf-set-selections
-RUN echo 'phpmyadmin phpmyadmin/mysql/admin-pass password pass' | debconf-set-selections
+# SECURITY: no hardcoded DB password; phpmyadmin.ini is rendered at container
+# start from the isp_mysql_* environment variables (see start.sh).
+RUN echo 'phpmyadmin phpmyadmin/dbconfig-install boolean false' | debconf-set-selections
+RUN echo 'phpmyadmin phpmyadmin/reconfigure-webserver multiselect apache2' | debconf-set-selections
 RUN apt-get -y install phpmyadmin    
 ADD ./etc/phpmyadmin/phpmyadmin.ini /root/phpmyadmin.ini
+RUN chmod 600 /root/phpmyadmin.ini
       
 # Workaround maildrop install  bug
 RUN touch /usr/share/man/man5/maildir.maildrop.5.gz \
@@ -155,7 +161,10 @@ ADD ./etc/rsyslog/rsyslog.conf /etc/rsyslog.conf
 ADD ./etc/cron.daily/sql_backup.sh /etc/cron.daily/sql_backup.sh
 
 # Install ISPConfig 3
-RUN git clone --branch $TAG_SYN --depth 1 https://github.com/AVENTER-UG/ispconfig3.git /tmp/ispconfig3_install
+# Clone ISPConfig pinned to a release tag (see ARG above) instead of floating master.
+RUN set -eu; \
+    git clone --branch "$TAG_SYN" --depth 1 "$ISPCONFIG3_REPO" /tmp/ispconfig3_install; \
+    test -f /tmp/ispconfig3_install/install/install.php
 # Containers do not have CAP_LINUX_IMMUTABLE; skip ISPConfig's chattr hardening there.
 RUN python3 -c 'from pathlib import Path; p=Path("/tmp/ispconfig3_install/install/lib/installer_base.lib.php"); s=p.read_text(); marker="\tpublic function set_immutable($path, $enable = true) {\n"; assert s.count(marker) == 1, "set_immutable marker changed"; p.write_text(s.replace(marker, marker + "\t\tif(is_file(\"/.dockerenv\")) return;\n", 1))'
 #COPY ispconfig3 /tmp/ispconfig3_install
@@ -210,6 +219,10 @@ ADD ./do-1st-backup.sh /do-1st-backup.sh
 RUN echo "column-statistics=0" >> /etc/mysql/conf.d/mysqldump.cnf 
 
 ## FIX: Postgrey listening interface
+# Add ./etc/roundcube/config.inc.php /etc/roundcube/config.inc.php
+# (Roundcube config in this repo is a template with envsubst placeholders;
+#  start.sh renders the random des_key at first boot. Enable here if you
+#  want it shipped into the image.)
 ADD ./etc/default/postgrey /etc/default/postgrey
 ADD ./etc/default/saslauthd /etc/default/saslauthd
 

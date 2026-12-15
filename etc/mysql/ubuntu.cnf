@@ -1,11 +1,14 @@
 [client]
+# SECURITY: placeholder. start.sh rewrites this file and /etc/mysql/debian.cnf
+# at container start from the isp_mysql_root_password environment variable,
+# so no credential is stored in this repository.
 host     = localhost
 user     = root
-password = pass
+password = CHANGEME_AT_STARTUP
 socket   = /var/run/mysqld/mysqld.sock
 [mysql_upgrade]
 host     = localhost
 user     = root
-password = pass
+password = CHANGEME_AT_STARTUP
 socket   = /var/run/mysqld/mysqld.sock
 basedir  = /usr

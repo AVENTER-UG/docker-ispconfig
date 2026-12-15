@@ -11,13 +11,11 @@ filter = pure-ftpd
 logpath = /var/log/syslog
 maxretry = 3
 
-[courier-auth]
-bantime=60m
-findtime=60m
-enabled = true
-filter = courier-auth
-logpath = /var/log/mail.log
-maxretry = 3
+# NOTE: the former [courier-auth] jail was removed. It referenced a
+# filter (courier-auth) that does not exist in filter.d/, so the jail
+# never started and gave no protection. Courier failed logins are
+# covered by the postfix-sasl jail (SASL auth failures land in
+# /var/log/mail.log) and by ISPConfig's own login protection.
 
 [postfix-sasl]
 bantime=60m
