@@ -51,11 +51,18 @@ port    = smtp,465,submission
 logpath = %(postfix_log)s
 backend = %(postfix_backend)s
 
+
 [named-refused]
 enabled  = true
-port     = domain,953 
+filter   = named-refused
+backend  = polling
 logpath  = /var/log/syslog
-maxretry = 3
-bantime = 600m
 
+port     = 53
+protocol = all
+
+banaction = nftables-dns
+maxretry = 10
+findtime = 60
+bantime  = 3600
 

@@ -1,4 +1,4 @@
-FROM ubuntu:noble
+FROM ubuntu:noble as builder
 
 LABEL maintainer="Andreas Peters <support@aventer.biz>"
 LABEL org.opencontainers.image.title="docker-ispconfig"
@@ -7,38 +7,6 @@ LABEL org.opencontainers.image.vendor="AVENTER UG (haftungsbeschränkt)"
 LABEL org.opencontainers.image.source="https://github.com/AVENTER-UG/docker-ispconfig"
 
 ARG TAG_SYN=master
-
-ENV isp_mysql_hostname=master
-ENV isp_mysql_port=3306
-ENV isp_mysql_root_user=root
-ENV isp_mysql_root_password=default
-ENV isp_mysql_database=dbispconfig
-ENV isp_mysql_ispconfig_password=default
-ENV isp_mysql_master_root_user=root
-ENV isp_mysql_master_root_password=default
-ENV isp_mysql_master_hostname=localhost
-ENV isp_mysql_master_database=dbispconfig
-ENV isp_admin_password=default
-ENV isp_enable_mail=n
-ENV isp_enable_jailkit=n
-ENV isp_enable_ftp=n
-ENV isp_enable_dns=y
-ENV isp_enable_apache=y
-ENV isp_enable_nginx=y
-ENV isp_enable_firewall=y
-ENV isp_enable_webinterface=y
-ENV isp_enable_multiserver=n
-ENV isp_hostname=localhost
-ENV isp_cert_hostname=localhost
-ENV isp_use_ssl=y
-ENV isp_change_mail_server=y
-ENV isp_change_web_server=y
-ENV isp_change_dns_server=y
-ENV isp_change_xmpp_server=y
-ENV isp_change_firewall_server=y
-ENV isp_change_vserver_server=y
-ENV isp_change_db_server=y
-ENV isp_postfix_protocols=ipv4
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get -y update && apt-get -y upgrade && apt-get -y install quota quotatool software-properties-common quota mysql-client wget curl vim rsyslog rsyslog-relp logrotate supervisor screenfetch apt-utils gettext-base git
@@ -168,6 +136,7 @@ RUN set -eu; \
 RUN apt-get -y install fail2ban 
 ADD ./etc/fail2ban/jail.local /etc/fail2ban/jail.local
 ADD ./etc/fail2ban/filter.d/* /etc/fail2ban/filter.d/
+ADD ./etc/fail2ban/action.d/* /etc/fail2ban/action.d/
 
 # Install Let's Encrypt
 RUN apt-get -y install python3-certbot-apache
@@ -213,9 +182,6 @@ ADD ./etc/clamav/clamd.conf /etc/clamav/clamd.conf
 
 RUN echo "export TERM=xterm" >> /root/.bashrc
 
-EXPOSE 53 80/tcp 443/tcp 953/tcp 8080/tcp 30000 30001 30002 30003 30004 30005 30006 30007 30008 30009 $isp_mysql_port
-
-
 
 RUN chmod 755 /start.sh
 RUN mkdir -p /var/run/sshd
@@ -237,8 +203,6 @@ RUN chmod 755 /var/log
 ## logrotate woradounds
 ADD ./etc/logrotate/rsyslog-rotate /usr/lib/rsyslog/rsyslog-rotate 
 
-VOLUME ["/usr/local/ispconfig/"]
-
 ## Initial Backup
 ADD ./do-1st-backup.sh /do-1st-backup.sh
 
@@ -248,5 +212,54 @@ RUN echo "column-statistics=0" >> /etc/mysql/conf.d/mysqldump.cnf
 ## FIX: Postgrey listening interface
 ADD ./etc/default/postgrey /etc/default/postgrey
 ADD ./etc/default/saslauthd /etc/default/saslauthd
+
+RUN rm -rf /var/cache/apt
+
+FROM ubuntu:noble
+
+LABEL maintainer="Andreas Peters <support@aventer.biz>"
+LABEL org.opencontainers.image.title="docker-ispconfig"
+LABEL org.opencontainers.image.description="This docker image include a whole ISPConfig3 software stack!"
+LABEL org.opencontainers.image.vendor="AVENTER UG (haftungsbeschränkt)"
+LABEL org.opencontainers.image.source="https://github.com/AVENTER-UG/docker-ispconfig"
+
+ENV isp_mysql_hostname=master
+ENV isp_mysql_port=3306
+ENV isp_mysql_root_user=root
+ENV isp_mysql_root_password=default
+ENV isp_mysql_database=dbispconfig
+ENV isp_mysql_ispconfig_password=default
+ENV isp_mysql_master_root_user=root
+ENV isp_mysql_master_root_password=default
+ENV isp_mysql_master_hostname=localhost
+ENV isp_mysql_master_database=dbispconfig
+ENV isp_admin_password=default
+ENV isp_enable_mail=n
+ENV isp_enable_jailkit=n
+ENV isp_enable_ftp=n
+ENV isp_enable_dns=y
+ENV isp_enable_apache=y
+ENV isp_enable_nginx=y
+ENV isp_enable_firewall=y
+ENV isp_enable_webinterface=y
+ENV isp_enable_multiserver=n
+ENV isp_hostname=localhost
+ENV isp_cert_hostname=localhost
+ENV isp_use_ssl=y
+ENV isp_change_mail_server=y
+ENV isp_change_web_server=y
+ENV isp_change_dns_server=y
+ENV isp_change_xmpp_server=y
+ENV isp_change_firewall_server=y
+ENV isp_change_vserver_server=y
+ENV isp_change_db_server=y
+ENV isp_postfix_protocols=ipv4
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY --from=builder / /
+
+VOLUME ["/usr/local/ispconfig/"]
+
+EXPOSE 53 80/tcp 443/tcp 953/tcp 8080/tcp 30000 30001 30002 30003 30004 30005 30006 30007 30008 30009 $isp_mysql_port
 
 CMD ["/bin/bash", "/start.sh"]

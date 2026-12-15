@@ -1,7 +1,7 @@
 #Dockerfile vars
 
 #vars
-TAG=v3.2.12-1-noble
+TAG=v3.2.12-2-noble
 IMAGENAME=docker-ispconfig
 IMAGEFULLNAME=avhost/${IMAGENAME}
 BRANCH=${TAG}
@@ -35,7 +35,7 @@ seccheck:
 	grype --add-cpes-if-none dir:.
 
 imagecheck:
-	frype --add-cpes-if-none ${IMAGEFULLNAME}:${BRANCH} > cve-report.md
+	grype --add-cpes-if-none ${IMAGEFULLNAME}:${BRANCH} > cve-report.md
 
 sboom:
 	syft dir:. > sbom.txt
