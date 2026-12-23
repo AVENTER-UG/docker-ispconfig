@@ -23,6 +23,21 @@ if [ "$_secrets_missing" = "1" ]; then
   exit 1
 fi
 
+# Optional runtime-only Fail2ban ignore-list additions (for example from Compose).
+# The image itself contains no environment-specific IP addresses.
+if [ -n "${FAIL2BAN_IGNOREIP_EXTRA:-}" ]; then
+  for _fail2ban_ip in $FAIL2BAN_IGNOREIP_EXTRA; do
+    if [[ ! "$_fail2ban_ip" =~ ^[0-9A-Fa-f:./]+$ ]]; then
+      echo "SECURITY: invalid FAIL2BAN_IGNOREIP_EXTRA entry." >&2
+      exit 1
+    fi
+    if ! grep -F "$_fail2ban_ip" /etc/fail2ban/jail.local >/dev/null 2>&1; then
+      sed -i "/^ignoreip[[:space:]]*=/ s|$| $_fail2ban_ip|" /etc/fail2ban/jail.local
+    fi
+  done
+  unset _fail2ban_ip
+fi
+
 # SECURITY: keep the MySQL root password out of argv and shell traces;
 # .my.cnf files below are re-rendered root-only at startup.
 export MYSQL_PWD="$isp_mysql_root_password"

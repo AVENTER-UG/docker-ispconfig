@@ -1,8 +1,11 @@
 [DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 192.168.1.0/24
+usedns = no
 banaction = nftables
 banaction_allports = nftables[type=allports]
 
 [pure-ftpd]
+backend = polling
 bantime=60m
 findtime=60m
 enabled = true
@@ -18,6 +21,7 @@ maxretry = 3
 # /var/log/mail.log) and by ISPConfig's own login protection.
 
 [postfix-sasl]
+backend = polling
 bantime=60m
 findtime=60m
 enabled = true
@@ -27,16 +31,18 @@ logpath = /var/log/mail.log
 maxretry = 3
 
 [apache]
+backend = polling
 enabled  = true
 port     = http,https
 filter   = apache-auth
 # logpath  = /var/log/apache*/*error.log
-logpath  = /var/log/ispconfig/httpd/*/*.log
+logpath = /var/log/apache2/error.log
 findtime = 3600
 maxretry = 3
 bantime  = 86400
 
 [php-url-fopen]
+backend = polling
 enabled  = true
 port    = http,https
 logpath = /var/log/ispconfig/httpd/*/*.log
@@ -46,14 +52,14 @@ logpath = /var/log/ispconfig/httpd/*/*.log
 enabled  = true
 mode    = more
 port    = smtp,465,submission
-logpath = %(postfix_log)s
-backend = %(postfix_backend)s
+logpath = /var/log/mail.log
+backend = polling
 
 
 [named-refused]
 enabled  = true
 filter   = named-refused
-backend  = polling
+backend = polling
 logpath  = /var/log/syslog
 
 port     = 53
@@ -64,3 +70,8 @@ maxretry = 10
 findtime = 60
 bantime  = 3600
 
+
+[sshd]
+enabled = true
+logpath = /var/log/auth.log
+backend = polling
