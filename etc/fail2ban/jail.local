@@ -60,15 +60,15 @@ backend = polling
 enabled  = true
 filter   = named-refused
 backend = polling
-logpath  = /var/log/syslog
+logpath = /var/log/syslog
 
-port     = 53
-protocol = all
+port = domain,953
+protocol = tcp,udp
 
-banaction = nftables-dns
-maxretry = 10
-findtime = 60
-bantime  = 3600
+banaction = nftables
+maxretry = 5
+findtime = 600
+bantime = 3600
 
 
 [sshd]

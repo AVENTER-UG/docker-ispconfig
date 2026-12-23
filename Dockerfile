@@ -189,6 +189,10 @@ RUN postmap /etc/postfix/client_checks
 
 ADD ./etc/clamav/clamd.conf /etc/clamav/clamd.conf
 
+# BIND: copy the options include and security snippet after ISPConfig installation.
+ADD ./etc/bind/named.conf.options /etc/bind/named.conf.options
+ADD ./etc/bind/named.conf.d/ /etc/bind/named.conf.d/
+
 RUN echo "export TERM=xterm" >> /root/.bashrc
 
 
